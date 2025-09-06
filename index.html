@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Macro Tracker</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#00c853">
+  <style>
+    body { font-family: Arial, sans-serif; background: #0a0a0a; color: white; padding: 20px; margin: 0; }
+    h1 { text-align: center; color: #00e676; }
+    .input-area { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+    input, button { padding: 10px; font-size: 14px; border-radius: 8px; border: none; }
+    input { flex: 1; }
+    button { background: #00c853; color: white; cursor: pointer; transition: 0.3s; }
+    button:hover { background: #009624; }
+    table { width: 100%; border-collapse: collapse; background: #111; margin-top: 15px; border-radius: 8px; overflow: hidden; }
+    th, td { border: 1px solid #333; padding: 8px; text-align: center; }
+    th { background: #222; color: #00e676; }
+    tfoot td { font-weight: bold; background: #111; }
+    .progress-container { margin: 15px 0; }
+    .progress-label { font-weight: bold; margin-bottom: 5px; }
+    .progress-bar { width: 100%; background: #333; border-radius: 10px; overflow: hidden; height: 25px; margin-bottom: 10px; }
+    .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #00c853, #b2ff59); text-align: center; font-size: 13px; font-weight: bold; line-height: 25px; transition: width 0.3s ease; }
+    .delete-btn { background: #e53935; padding: 5px 8px; border: none; color: white; cursor: pointer; border-radius: 6px; }
+    .delete-btn:hover { background: #b71c1c; }
+  </style>
+</head>
+<body>
+  <h1>Macro Tracker</h1>
+
+  <!-- Input -->
+  <div class="input-area">
+    <input type="text" id="foodInput" placeholder="Enter food (e.g. egg, rice, okra)">
+    <input type="number" id="qtyInput" placeholder="Qty" min="1" value="1">
+    <button onclick="addFood()">Add</button>
+  </div>
+
+  <!-- Progress bars -->
+  <div class="progress-container">
+    <div class="progress-label">Protein Goal: <span id="proteinNow">0</span> / 84 g</div>
+    <div class="progress-bar"><div class="progress-fill" id="proteinBar">0%</div></div>
+
+    <div class="progress-label">Calories Goal: <span id="calNow">0</span> / 1800 kcal</div>
+    <div class="progress-bar"><div class="progress-fill" id="calBar">0%</div></div>
+  </div>
+
+  <!-- Table -->
+  <table>
+    <thead>
+      <tr>
+        <th>Food</th>
+        <th>Qty</th>
+        <th>Calories</th>
+        <th>Protein</th>
+        <th>Carbs</th>
+        <th>Fat</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody id="logBody"></tbody>
+    <tfoot>
+      <tr>
+        <td colspan="2">TOTAL</td>
+        <td id="totalCal">0</td>
+        <td id="totalPro">0</td>
+        <td id="totalCarb">0</td>
+        <td id="totalFat">0</td>
+        <td></td>
+      </tr>
+    </tfoot>
+  </table>
+
+  <script>
+    const foodDB = {
+      "egg": { cal: 70, pro: 6, carb: 0.5, fat: 5 },
+      "rice": { cal: 130, pro: 2.5, carb: 28, fat: 0.3 },
+      "okra": { cal: 33, pro: 2, carb: 7, fat: 0.2 },
+      "chicken breast": { cal: 165, pro: 31, carb: 0, fat: 3.6 },
+      "tofu": { cal: 76, pro: 8, carb: 2, fat: 4.8 },
+      "fish": { cal: 200, pro: 22, carb: 0, fat: 12 },
+      "bread": { cal: 80, pro: 3, carb: 15, fat: 1 }
+    };
+
+    let foods = [];
+
+    window.onload = function() {
+      const saved = JSON.parse(localStorage.getItem("foodsData"));
+      const savedDate = localStorage.getItem("foodsDate");
+      const today = new Date().toDateString();
+
+      if (saved && savedDate === today) {
+        foods = saved;
+      } else {
+        localStorage.removeItem("foodsData");
+        localStorage.setItem("foodsDate", today);
+        foods = [];
+      }
+      renderTable();
+    };
+
+    function addFood() {
+      const foodName = document.getElementById("foodInput").value.toLowerCase().trim();
+      const qty = parseFloat(document.getElementById("qtyInput").value) || 1;
+
+      let macros;
+      if (foodDB[foodName]) {
+        macros = {
+          name: foodName,
+          qty: qty,
+          cal: foodDB[foodName].cal * qty,
+          pro: foodDB[foodName].pro * qty,
+          carb: foodDB[foodName].carb * qty,
+          fat: foodDB[foodName].fat * qty
+        };
+      } else {
+        const cal = parseFloat(prompt("Calories for " + foodName + ":")) || 0;
+        const pro = parseFloat(prompt("Protein (g) for " + foodName + ":")) || 0;
+        const carb = parseFloat(prompt("Carbs (g) for " + foodName + ":")) || 0;
+        const fat = parseFloat(prompt("Fat (g) for " + foodName + ":")) || 0;
+
+        macros = { name: foodName, qty, cal: cal * qty, pro: pro * qty, carb: carb * qty, fat: fat * qty };
+      }
+
+      foods.push(macros);
+      saveData();
+      renderTable();
+    }
+
+    function deleteFood(index) {
+      foods.splice(index, 1);
+      saveData();
+      renderTable();
+    }
+
+    function renderTable() {
+      const body = document.getElementById("logBody");
+      body.innerHTML = "";
+
+      let totalCal = 0, totalPro = 0, totalCarb = 0, totalFat = 0;
+
+      foods.forEach((food, index) => {
+        totalCal += food.cal;
+        totalPro += food.pro;
+        totalCarb += food.carb;
+        totalFat += food.fat;
+
+        body.innerHTML += `
+          <tr>
+            <td>${food.name}</td>
+            <td>${food.qty}</td>
+            <td>${food.cal.toFixed(0)}</td>
+            <td>${food.pro.toFixed(1)}</td>
+            <td>${food.carb.toFixed(0)}</td>
+            <td>${food.fat.toFixed(1)}</td>
+            <td><button class="delete-btn" onclick="deleteFood(${index})">Delete</button></td>
+          </tr>
+        `;
+      });
+
+      document.getElementById("totalCal").textContent = totalCal.toFixed(0);
+      document.getElementById("totalPro").textContent = totalPro.toFixed(1);
+      document.getElementById("totalCarb").textContent = totalCarb.toFixed(0);
+      document.getElementById("totalFat").textContent = totalFat.toFixed(1);
+
+      updateProgress(totalPro, totalCal);
+    }
+
+    function updateProgress(protein, calories) {
+      const proteinGoal = 84;
+      const calGoal = 1800;
+
+      const proteinProgress = Math.min((protein / proteinGoal) * 100, 100);
+      const pBar = document.getElementById("proteinBar");
+      pBar.style.width = proteinProgress + "%";
+      pBar.textContent = Math.floor(proteinProgress) + "%";
+      document.getElementById("proteinNow").textContent = protein.toFixed(1);
+
+      const calProgress = Math.min((calories / calGoal) * 100, 100);
+      const cBar = document.getElementById("calBar");
+      cBar.style.width = calProgress + "%";
+      cBar.textContent = Math.floor(calProgress) + "%";
+      document.getElementById("calNow").textContent = calories.toFixed(0);
+    }
+
+    function saveData() {
+      localStorage.setItem("foodsData", JSON.stringify(foods));
+      localStorage.setItem("foodsDate", new Date().toDateString());
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("service-worker.js");
+    }
+  </script>
+</body>
+</html>
